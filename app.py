@@ -334,8 +334,9 @@ st.text_input("판매자 택배비 (원)", key="ui_seller_shipping", on_change=f
 st.text_input("광고비 (원)", key="ui_ad_cost", on_change=format_generic, args=("ui_ad_cost",))
 
 st.markdown("---")
-st.subheader("🛒 수수료 세부 설정")
 platform = st.session_state.selected_platform
+if platform != "롯데ON":
+    st.subheader("🛒 수수료 세부 설정")
 
 if platform == "토스쇼핑":
     st.selectbox("토스페이 가맹점 등급", list(TOSS_PAYMENT_RATES), key="toss_grade", on_change=sync_toss_fees)
@@ -353,23 +354,24 @@ if platform == "토스쇼핑":
     st.caption(f"[토스쇼핑 정산 가이드]({TOSS_SETTLEMENT_URL}) · [토스페이 결제 요율]({TOSS_PAYMENT_URL})")
 
 elif platform == "롯데ON":
-    st.caption(
-        "쇼핑몰 공통 고정 요율은 넣지 않았어요. "
-        "스토어센터 → 상품등록 → 표준카테고리 → 판매수수료에서 적용 요율을 확인하세요. "
-        "아래에는 부가세 포함 실공제율을 입력하고, 기본 수수료에 포함된 항목은 중복 입력하지 마세요."
-    )
-    st.caption(f"[롯데ON 공식 상품등록 가이드]({LOTTE_GUIDE_URL})")
-    col_fee1, col_fee2, col_fee3 = st.columns(3)
-    with col_fee1:
-        st.number_input("판매 수수료 (%)", min_value=0.0, max_value=99.99, step=0.01, format="%.3f",
-                        value=None, key="cat_rate", placeholder="요율 입력", on_change=save_lotte_fees)
-    with col_fee2:
-        st.number_input("추가 수수료 (%)", min_value=0.0, max_value=99.99, step=0.01, format="%.3f",
-                        key="link_rate", on_change=save_lotte_fees)
-    with col_fee3:
-        st.number_input("배송비 수수료 (%)", min_value=0.0, max_value=100.0, step=0.01, format="%.3f",
-                        value=None, key="ship_rate", placeholder="없으면 0", on_change=save_lotte_fees)
-
+    with top_container:
+        st.markdown("##### 롯데ON 수수료 (부가세 포함)")
+        st.caption(
+            "쇼핑몰 공통 고정 요율은 넣지 않았어요. "
+            "스토어센터 → 상품등록 → 표준카테고리 → 판매수수료에서 적용 요율을 확인하세요. "
+            "아래에는 부가세 포함 실공제율을 입력하고, 기본 수수료에 포함된 항목은 중복 입력하지 마세요."
+        )
+        st.caption(f"[롯데ON 공식 상품등록 가이드]({LOTTE_GUIDE_URL})")
+        col_fee1, col_fee2, col_fee3 = st.columns(3)
+        with col_fee1:
+            st.number_input("판매 수수료 (%)", min_value=0.0, max_value=99.99, step=0.01, format="%.3f",
+                            value=None, key="cat_rate", placeholder="요율 입력", on_change=save_lotte_fees)
+        with col_fee2:
+            st.number_input("추가 수수료 (%)", min_value=0.0, max_value=99.99, step=0.01, format="%.3f",
+                            key="link_rate", on_change=save_lotte_fees)
+        with col_fee3:
+            st.number_input("배송비 수수료 (%)", min_value=0.0, max_value=100.0, step=0.01, format="%.3f",
+                            value=None, key="ship_rate", placeholder="없으면 0", on_change=save_lotte_fees)
 else:
     col_fee1, col_fee2, col_fee3 = st.columns(3)
     with col_fee1:
@@ -390,23 +392,17 @@ other_cost = parse_money(st.session_state.get("ui_other_cost", "0"))
 seller_shipping = parse_money(st.session_state.get("ui_seller_shipping", "0"))
 ad_cost = parse_money(st.session_state.get("ui_ad_cost", "0"))
 
-def stop_until_lotte_fees_are_ready():
-    # 숨긴 결과 영역의 기존 가격·원가 값을 위젯 정리 과정에서 보존한다.
-    for key in ("ui_order_qty", "ui_buy_price", "ui_sell_price", "ui_net_profit", "ui_margin_rate"):
-        st.session_state[key] = st.session_state[key]
-    st.stop()
-
+fee_notice = ""
 if platform == "롯데ON":
-    if st.session_state.cat_rate is None or (customer_shipping != 0 and st.session_state.ship_rate is None):
-        with top_container:
-            st.info("롯데ON 판매 수수료를 입력하면 결과가 표시돼요. 유료배송이면 배송비 수수료도 입력하세요(없으면 0).")
-        stop_until_lotte_fees_are_ready()
-    if st.session_state.cat_rate + (st.session_state.link_rate or 0.0) >= 100:
-        with top_container:
-            st.warning("판매 수수료와 추가 수수료의 합은 100% 미만이어야 해요.")
-        stop_until_lotte_fees_are_ready()
+    if st.session_state.cat_rate is None:
+        fee_notice = "판매 수수료율을 입력하면 결과가 표시돼요."
+    elif customer_shipping != 0 and st.session_state.ship_rate is None:
+        fee_notice = "유료배송이면 배송비 수수료율도 입력하세요. 수수료가 없다면 0을 입력하세요."
+    elif st.session_state.cat_rate + (st.session_state.link_rate or 0.0) >= 100:
+        fee_notice = "판매 수수료와 추가 수수료는 합계가 100% 미만이어야 해요."
 
-base_fee_rate = st.session_state.cat_rate
+fees_ready = not fee_notice
+base_fee_rate = st.session_state.cat_rate or 0.0
 additional_fee_rate = st.session_state.link_rate or 0.0
 product_fee_rate = base_fee_rate + additional_fee_rate
 shipping_fee_rate = st.session_state.ship_rate or 0.0
@@ -472,7 +468,8 @@ with top_container:
                     f"{value:,}",
                     key=f"profit_{value}",
                     on_click=set_profit_target,
-                    args=(value,)
+                    args=(value,),
+                    disabled=not fees_ready
                 )
 
     st.caption("📈 목표 ROI(원가대비 수익률) 설정")
@@ -484,73 +481,84 @@ with top_container:
                 f"{pct}%",
                 key=f"roi_{pct}",
                 on_click=set_roi_target,
-                args=(pct,)
+                args=(pct,),
+                disabled=not fees_ready
             )
 
-    if total_cost <= 0 and st.session_state.last_trigger == "margin":
-        st.warning("⚠️ 매입가격 또는 원가를 먼저 입력해야 목표 ROI 계산이 가능합니다!")
-        st.session_state["ui_margin_rate"] = 0.0
-        st.session_state.last_trigger = "price"
+    if fees_ready:
+        if total_cost <= 0 and st.session_state.last_trigger == "margin":
+            st.warning("⚠️ 매입가격 또는 원가를 먼저 입력해야 목표 ROI 계산이 가능합니다!")
+            st.session_state["ui_margin_rate"] = 0.0
+            st.session_state.last_trigger = "price"
 
-    if st.session_state.last_trigger == "price":
-        sell_price = parse_money(st.session_state.ui_sell_price)
-        net_profit, margin_rate, settlement_amount, est_vat = calc_forward_metrics(sell_price)
-        st.session_state["ui_net_profit"] = f"{net_profit:,}"
-        st.session_state["ui_margin_rate"] = float(margin_rate)
+        if st.session_state.last_trigger == "price":
+            sell_price = parse_money(st.session_state.ui_sell_price)
+            net_profit, margin_rate, settlement_amount, est_vat = calc_forward_metrics(sell_price)
+            st.session_state["ui_net_profit"] = f"{net_profit:,}"
+            st.session_state["ui_margin_rate"] = float(margin_rate)
 
-    elif st.session_state.last_trigger == "profit":
-        target_profit = parse_money(st.session_state.ui_net_profit)
-        sell_price = price_from_profit(target_profit)
-        net_profit, margin_rate, settlement_amount, est_vat = calc_forward_metrics(sell_price)
-        st.session_state["ui_sell_price"] = f"{sell_price:,}"
-        st.session_state["ui_net_profit"] = f"{net_profit:,}"
-        st.session_state["ui_margin_rate"] = float(margin_rate)
+        elif st.session_state.last_trigger == "profit":
+            target_profit = parse_money(st.session_state.ui_net_profit)
+            sell_price = price_from_profit(target_profit)
+            net_profit, margin_rate, settlement_amount, est_vat = calc_forward_metrics(sell_price)
+            st.session_state["ui_sell_price"] = f"{sell_price:,}"
+            st.session_state["ui_net_profit"] = f"{net_profit:,}"
+            st.session_state["ui_margin_rate"] = float(margin_rate)
 
-    elif st.session_state.last_trigger == "margin":
-        target_margin_rate = st.session_state["ui_margin_rate"]
-        target_profit = int(total_cost * (target_margin_rate / 100))
-        sell_price = price_from_profit(target_profit)
-        net_profit, margin_rate, settlement_amount, est_vat = calc_forward_metrics(sell_price)
-        st.session_state["ui_sell_price"] = f"{sell_price:,}"
-        st.session_state["ui_net_profit"] = f"{net_profit:,}"
-        st.session_state["ui_margin_rate"] = float(margin_rate)
-
+        elif st.session_state.last_trigger == "margin":
+            target_margin_rate = st.session_state["ui_margin_rate"]
+            target_profit = int(total_cost * (target_margin_rate / 100))
+            sell_price = price_from_profit(target_profit)
+            net_profit, margin_rate, settlement_amount, est_vat = calc_forward_metrics(sell_price)
+            st.session_state["ui_sell_price"] = f"{sell_price:,}"
+            st.session_state["ui_net_profit"] = f"{net_profit:,}"
+            st.session_state["ui_margin_rate"] = float(margin_rate)
     col1, col2, col3 = st.columns(3)
     with col1:
         st.text_input("💰 주문 판매가격 (원)", key="ui_sell_price", on_change=handle_price_change,
                       help="수량 전체의 판매가 합계예요. 고객 배송비는 아래에서 따로 입력하세요.")
-    with col2:
-        st.text_input("💸 주문 최종 순수익 (추정, 원)", key="ui_net_profit", on_change=handle_profit_change)
-    with col3:
-        st.number_input("📈 ROI (원가 대비, %)", key="ui_margin_rate", step=1.0, on_change=handle_margin_change,
-                        help="주문 순수익 ÷ 주문 총비용. 직접 입력하면 목표 ROI에 맞는 주문 판매가격을 계산해요.")
-
-    order_revenue = sell_price + customer_shipping
-    sales_margin = f"{net_profit / order_revenue * 100:.2f}%" if order_revenue > 0 else "계산 전"
-    st.markdown(f"**개당 순수익 {net_profit / order_qty:,.2f}원** · **매출 마진율 {sales_margin}**")
-    st.caption("매출 마진율 = 주문 순수익 ÷ 주문 매출(고객 배송비 포함)")
+    if fees_ready:
+        with col2:
+            st.text_input("💸 주문 최종 순수익 (추정, 원)", key="ui_net_profit", on_change=handle_profit_change)
+        with col3:
+            st.number_input("📈 ROI (원가 대비, %)", key="ui_margin_rate", step=1.0, on_change=handle_margin_change,
+                            help="주문 순수익 ÷ 주문 총비용. 직접 입력하면 목표 ROI에 맞는 주문 판매가격을 계산해요.")
+        order_revenue = sell_price + customer_shipping
+        sales_margin = f"{net_profit / order_revenue * 100:.2f}%" if order_revenue > 0 else "계산 전"
+        st.markdown(f"**개당 순수익 {net_profit / order_qty:,.2f}원** · **매출 마진율 {sales_margin}**")
+        st.caption("매출 마진율 = 주문 순수익 ÷ 주문 매출(고객 배송비 포함)")
+    else:
+        # Preserve the last values when calculated widgets are not rendered.
+        for key in ("ui_net_profit", "ui_margin_rate"):
+            st.session_state[key] = st.session_state[key]
+        with col2:
+            st.caption("주문 최종 순수익 · 계산 대기")
+        with col3:
+            st.caption("ROI · 계산 대기")
+        st.info(fee_notice)
 
     st.markdown("---")
 
-with st.expander("🔍 상세 정산 데이터 확인"):
-    current_sell_price = parse_money(st.session_state.ui_sell_price)
-    actual_profit, actual_roi, actual_settlement, actual_vat = calc_forward_metrics(current_sell_price)
-    base_fee, additional_fee, shipping_fee = fee_breakdown(current_sell_price)
-    extra_fee_label = {
-        "토스쇼핑": "상품 결제 수수료",
-        "롯데ON": "추가 수수료",
-    }.get(platform, "연동 수수료")
+if fees_ready:
+    with st.expander("🔍 상세 정산 데이터 확인"):
+        current_sell_price = parse_money(st.session_state.ui_sell_price)
+        actual_profit, actual_roi, actual_settlement, actual_vat = calc_forward_metrics(current_sell_price)
+        base_fee, additional_fee, shipping_fee = fee_breakdown(current_sell_price)
+        extra_fee_label = {
+            "토스쇼핑": "상품 결제 수수료",
+            "롯데ON": "추가 수수료",
+        }.get(platform, "연동 수수료")
 
-    st.write(f"• 현재 적용된 구조: {mode} / {order_qty:,}개 주문")
-    st.write(f"• 상품 판매금액: {current_sell_price:,}원 / 고객 배송비: {customer_shipping:,}원")
-    st.write(f"• 상품 판매 수수료 ({base_fee_rate:g}%): {base_fee:,.2f}원")
-    st.write(f"• {extra_fee_label} ({additional_fee_rate:g}%): {additional_fee:,.2f}원")
-    st.write(f"• 배송비 수수료 ({shipping_fee_rate:g}%): {shipping_fee:,.2f}원")
-    st.write(f"• 총 수수료: {base_fee + additional_fee + shipping_fee:,.2f}원")
-    st.write(f"• 플랫폼 정산금액 (공제 후): {actual_settlement:,.2f}원")
-    st.write(f"• 상품 원가: {unit_buy_price:,}원 × {order_qty:,}개 = {order_product_cost:,}원")
-    st.write(f"• 주문당 기타비용 합계(배송·포장·광고 등): {order_other_cost:,}원")
-    st.write(f"• 주문 총비용: {total_cost:,}원")
-    st.write(f"• 부가세 단순 추정치: {actual_vat:,.2f}원")
-    st.write(f"• 주문 전체 순수익 (추정): {actual_profit:,}원")
-    st.caption("부가세는 기존 간이 계산을 유지한 참고값이에요. 실제 신고·납부액이 아니에요.")
+        st.write(f"• 현재 적용된 구조: {mode} / {order_qty:,}개 주문")
+        st.write(f"• 상품 판매금액: {current_sell_price:,}원 / 고객 배송비: {customer_shipping:,}원")
+        st.write(f"• 상품 판매 수수료 ({base_fee_rate:g}%): {base_fee:,.2f}원")
+        st.write(f"• {extra_fee_label} ({additional_fee_rate:g}%): {additional_fee:,.2f}원")
+        st.write(f"• 배송비 수수료 ({shipping_fee_rate:g}%): {shipping_fee:,.2f}원")
+        st.write(f"• 총 수수료: {base_fee + additional_fee + shipping_fee:,.2f}원")
+        st.write(f"• 플랫폼 정산금액 (공제 후): {actual_settlement:,.2f}원")
+        st.write(f"• 상품 원가: {unit_buy_price:,}원 × {order_qty:,}개 = {order_product_cost:,}원")
+        st.write(f"• 주문당 기타비용 합계(배송·포장·광고 등): {order_other_cost:,}원")
+        st.write(f"• 주문 총비용: {total_cost:,}원")
+        st.write(f"• 부가세 단순 추정치: {actual_vat:,.2f}원")
+        st.write(f"• 주문 전체 순수익 (추정): {actual_profit:,}원")
+        st.caption("부가세는 기존 간이 계산을 유지한 참고값이에요. 실제 신고·납부액이 아니에요.")
