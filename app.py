@@ -164,7 +164,7 @@ platform_db = {
     "G마켓": {"cat": 13.0, "link": 2.0, "ship": 3.3},
     "옥션": {"cat": 13.0, "link": 2.0, "ship": 3.3},
     "토스쇼핑": {"cat": 8.8, "link": 3.3, "ship": 3.3},
-    "롯데ON": {"cat": None, "link": 0.0, "ship": None},
+    "롯데ON": {"cat": 13.0, "link": 0.0, "ship": 0.0},
     "기타 마켓": {"cat": 11.0, "link": 2.0, "ship": 3.3}
 }
 
@@ -184,11 +184,10 @@ LOTTE_GUIDE_URL = (
 )
 
 def _restore_lotte_fees():
-    for key in ("cat_rate", "link_rate", "ship_rate"):
-        st.session_state[key] = st.session_state.get(
-            f"saved_lotte_{key}",
-            {"cat_rate": None, "link_rate": 0.0, "ship_rate": None}[key],
-        )
+    defaults = platform_db["롯데ON"]
+    for key, col in (("cat_rate", "cat"), ("link_rate", "link"), ("ship_rate", "ship")):
+        value = st.session_state.get(f"saved_lotte_{key}")
+        st.session_state[key] = defaults[col] if value is None else value
 
 def save_lotte_fees():
     for key in ("cat_rate", "link_rate", "ship_rate"):
@@ -335,51 +334,39 @@ st.text_input("광고비 (원)", key="ui_ad_cost", on_change=format_generic, arg
 
 st.markdown("---")
 platform = st.session_state.selected_platform
-if platform != "롯데ON":
-    st.subheader("🛒 수수료 세부 설정")
+st.subheader("🛒 수수료 세부 설정 (부가세 포함)")
 
 if platform == "토스쇼핑":
     st.selectbox("토스페이 가맹점 등급", list(TOSS_PAYMENT_RATES), key="toss_grade", on_change=sync_toss_fees)
-    product_rate = st.session_state.cat_rate
-    payment_rate = st.session_state.link_rate
-    shipping_rate = st.session_state.ship_rate
-    st.write(
-        f"부가세 포함 · 상품 판매 {product_rate:g}% + 결제 {payment_rate:g}%"
-        f" = 상품 합계 **{product_rate + payment_rate:.3f}%** · 배송비 {shipping_rate:g}%"
-    )
     st.caption(
-        "일반 주문의 표준 요율이에요. 판매자 부담 쿠폰이 있다면 판매가격에 쿠폰 차감 후 금액을 넣으세요. "
-        "광고 성과 주문의 판매 수수료 면제와 별도 계약 요율은 이 프리셋에 반영하지 않아요."
+        "일반 주문의 표준 요율이 시작값이에요. 판매자 부담 쿠폰이 있다면 판매가격에 쿠폰 차감 후 금액을 넣으세요. "
+        "광고 성과 주문 수수료 면제와 별도 계약은 자동 반영하지 않아요."
     )
     st.caption(f"[토스쇼핑 정산 가이드]({TOSS_SETTLEMENT_URL}) · [토스페이 결제 요율]({TOSS_PAYMENT_URL})")
 
 elif platform == "롯데ON":
+    st.caption(
+        "13%는 공식 상품등록 가이드의 생수 예시 숫자를 그대로 넣은 시뮬레이션 시작값이에요. "
+        "계약 요율과 예시의 부가세 포함 여부는 공개 자료에서 확인되지 않았어요. "
+        "추가·배송비 수수료 0%는 미반영 가정이에요. 실제로 0%라는 뜻은 아니에요."
+    )
+    st.caption(f"[롯데ON 공식 상품등록 가이드]({LOTTE_GUIDE_URL})")
     with top_container:
-        st.markdown("##### 롯데ON 수수료 (부가세 포함)")
-        st.caption(
-            "쇼핑몰 공통 고정 요율은 넣지 않았어요. "
-            "스토어센터 → 상품등록 → 표준카테고리 → 판매수수료에서 적용 요율을 확인하세요. "
-            "아래에는 부가세 포함 실공제율을 입력하고, 기본 수수료에 포함된 항목은 중복 입력하지 마세요."
-        )
-        st.caption(f"[롯데ON 공식 상품등록 가이드]({LOTTE_GUIDE_URL})")
-        col_fee1, col_fee2, col_fee3 = st.columns(3)
-        with col_fee1:
-            st.number_input("판매 수수료 (%)", min_value=0.0, max_value=99.99, step=0.01, format="%.3f",
-                            value=None, key="cat_rate", placeholder="요율 입력", on_change=save_lotte_fees)
-        with col_fee2:
-            st.number_input("추가 수수료 (%)", min_value=0.0, max_value=99.99, step=0.01, format="%.3f",
-                            key="link_rate", on_change=save_lotte_fees)
-        with col_fee3:
-            st.number_input("배송비 수수료 (%)", min_value=0.0, max_value=100.0, step=0.01, format="%.3f",
-                            value=None, key="ship_rate", placeholder="없으면 0", on_change=save_lotte_fees)
-else:
-    col_fee1, col_fee2, col_fee3 = st.columns(3)
-    with col_fee1:
-        st.number_input("카테고리 (%)", step=0.1, key="cat_rate")
-    with col_fee2:
-        st.number_input("연동 (%)", step=0.1, key="link_rate")
-    with col_fee3:
-        st.number_input("배송비 (%)", step=0.1, key="ship_rate")
+        st.caption("롯데ON은 참고 계산이에요. 실제 차감률은 아래 수수료 세부 설정에서 조정할 수 있어요.")
+
+col_fee1, col_fee2, col_fee3 = st.columns(3)
+fee_callback = save_lotte_fees if platform == "롯데ON" else None
+with col_fee1:
+    st.number_input("상품 판매 수수료 (%)", min_value=0.0, max_value=99.99, step=0.01, format="%.3f",
+                    key="cat_rate", on_change=fee_callback)
+with col_fee2:
+    st.number_input("추가·결제 수수료 (%)", min_value=0.0, max_value=99.99, step=0.01, format="%.3f",
+                    key="link_rate", on_change=fee_callback,
+                    help="판매가에 적용할 추가율이에요. 결제료 등이 상품 판매 수수료에 이미 포함됐다면 중복으로 더하지 마세요.")
+with col_fee3:
+    st.number_input("배송비 수수료 (%)", min_value=0.0, max_value=100.0, step=0.01, format="%.3f",
+                    key="ship_rate", on_change=fee_callback,
+                    help="고객에게 받은 배송비에 적용되는 합산 요율이에요.")
 
 vat_rate = st.number_input("부가세율 (%)", value=10, step=1)
 
@@ -393,13 +380,8 @@ seller_shipping = parse_money(st.session_state.get("ui_seller_shipping", "0"))
 ad_cost = parse_money(st.session_state.get("ui_ad_cost", "0"))
 
 fee_notice = ""
-if platform == "롯데ON":
-    if st.session_state.cat_rate is None:
-        fee_notice = "판매 수수료율을 입력하면 결과가 표시돼요."
-    elif customer_shipping != 0 and st.session_state.ship_rate is None:
-        fee_notice = "유료배송이면 배송비 수수료율도 입력하세요. 수수료가 없다면 0을 입력하세요."
-    elif st.session_state.cat_rate + (st.session_state.link_rate or 0.0) >= 100:
-        fee_notice = "판매 수수료와 추가 수수료는 합계가 100% 미만이어야 해요."
+if st.session_state.cat_rate + (st.session_state.link_rate or 0.0) >= 100:
+    fee_notice = "상품 판매 수수료와 추가 수수료의 합은 100% 미만이어야 해요."
 
 fees_ready = not fee_notice
 base_fee_rate = st.session_state.cat_rate or 0.0
