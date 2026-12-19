@@ -311,13 +311,21 @@ with col_mode2:
         label_visibility="collapsed"
     )
 
+# Keep customer delivery charges separate so the consignment default does not leak into wholesale.
+if "customer_shipping_by_mode" not in st.session_state:
+    st.session_state.customer_shipping_by_mode = {
+        "📦 사입 구조": "0",
+        "🚚 위탁 구조": "3,000",
+    }
 if mode != st.session_state.prev_mode:
+    st.session_state.customer_shipping_by_mode[st.session_state.prev_mode] = st.session_state.ui_customer_shipping
+    st.session_state.ui_customer_shipping = st.session_state.customer_shipping_by_mode[mode]
     if mode == "📦 사입 구조":
         st.session_state.ui_buy_shipping = "3,000"
         st.session_state.ui_other_cost = "500"
         st.session_state.last_trigger = "price"
     else:
-        st.session_state.ui_buy_shipping = "0"
+        st.session_state.ui_buy_shipping = "3,000"
         st.session_state.ui_other_cost = "0"
         st.session_state.ui_margin_rate = 30.0
         st.session_state.last_trigger = "margin"
